@@ -41,7 +41,6 @@ public class ElytraHandler {
 
     private final RelishTravel   plugin;
     private final ConfigManager  config;
-    private final MessageManager messages;
 
     /**
      * Active swap sessions per player.
@@ -59,7 +58,6 @@ public class ElytraHandler {
     public ElytraHandler(RelishTravel plugin, ConfigManager config, MessageManager messages) {
         this.plugin         = plugin;
         this.config         = config;
-        this.messages       = messages;
         this.SWAP_TAG       = new NamespacedKey(plugin, "swap_session");
         this.swapElytraSlot = new ConcurrentHashMap<>();
         this.swapSessionTag = new ConcurrentHashMap<>();
@@ -146,16 +144,16 @@ public class ElytraHandler {
     }
 
     public synchronized void removeElytra(Player player, boolean wasVirtual) {
-        doRestore(player, true);
+        doRestore(player);
     }
 
     /** Emergency restore: quit / death / world-change / plugin disable. */
     public void restoreChestplate(Player player) {
-        doRestore(player, false);
+        doRestore(player);
     }
 
     public synchronized void cleanupFailedLaunch(Player player) {
-        doRestore(player, false);
+        doRestore(player);
         debug(player, "Cleaned up elytra after failed launch");
     }
 
@@ -163,7 +161,7 @@ public class ElytraHandler {
         for (UUID id : new ArrayList<>(swapElytraSlot.keySet())) {
             Player player = plugin.getServer().getPlayer(id);
             if (player != null && player.isOnline()) {
-                doRestore(player, false);
+                doRestore(player);
             } else {
                 // Player offline — clean up the tag from any cached item (best-effort).
                 clearSession(id);
@@ -209,7 +207,6 @@ public class ElytraHandler {
         swapSessionTag.put(id, tag);
 
         debug(player, "Swap-equipped Elytra from slot " + src + "; chestplate tagged at slot " + src);
-        messages.sendMessage(player, "elytra.elytra-equipped");
     }
 
     /**
@@ -260,8 +257,6 @@ public class ElytraHandler {
 
             debug(player, "Virtual-swap: inventory full, chestplate dropped, virtual Elytra equipped");
         }
-
-        messages.sendMessage(player, "elytra.elytra-equipped");
     }
 
     /** Returns the index of the first empty storage slot (0-35), or -1 if none. */
@@ -277,7 +272,7 @@ public class ElytraHandler {
     // Core restore
     // ─────────────────────────────────────────────────────────────────────────
 
-    private void doRestore(Player player, boolean sendMessage) {
+    private void doRestore(Player player) {
         UUID    id  = player.getUniqueId();
         Integer src = swapElytraSlot.remove(id);
         String  tag = swapSessionTag.remove(id);
@@ -298,8 +293,6 @@ public class ElytraHandler {
         }
 
         // ── Step 2: restore the chestplate ────────────────────────────────────
-        boolean chestplateRestored = false;
-
         if (src == VIRTUAL || src == NONE) {
             // VIRTUAL: chestplate was pushed to inventory with a tag — scan for it.
             // NONE: chest was empty before, no chestplate to restore.
@@ -315,7 +308,6 @@ public class ElytraHandler {
                         removeFromInventory(player, tagged);
                     }
                     player.getInventory().setChestplate(tagged);
-                    chestplateRestored = true;
                     debug(player, "Virtual-swap restore: chestplate re-equipped from slot " + foundSlot);
                 } else {
                     debug(player, "Virtual-swap restore: tagged chestplate not found (dropped/lost)");
@@ -336,7 +328,6 @@ public class ElytraHandler {
                     player.getInventory().setItem(src, new ItemStack(Material.AIR));
                 }
                 player.getInventory().setChestplate(atSrc);
-                chestplateRestored = true;
                 debug(player, "Swap restore: chestplate taken from src slot " + src + " and re-equipped");
 
                 // Elytra goes back to src slot (its original home).
@@ -359,7 +350,6 @@ public class ElytraHandler {
                         player.getInventory().setItem(foundSlot, new ItemStack(Material.AIR));
                     }
                     player.getInventory().setChestplate(tagged);
-                    chestplateRestored = true;
                     debug(player, "Swap restore: chestplate found at moved slot " + foundSlot + " and re-equipped");
                 } else {
                     debug(player, "Swap restore: tagged chestplate not found (dropped/lost)");
@@ -381,10 +371,6 @@ public class ElytraHandler {
         // ── Step 3: handle any leftover elytra that wasn't placed yet ─────────
         if (elytraToReturn != null) {
             returnToInventory(player, elytraToReturn);
-        }
-
-        if (chestplateRestored && sendMessage) {
-            messages.sendMessage(player, "elytra.chestplate-restored");
         }
     }
 
@@ -525,6 +511,11 @@ public class ElytraHandler {
         if (!leftover.isEmpty()) {
             player.getWorld().dropItemNaturally(player.getLocation(), item);
         }
+    }
+
+    /** Clears swap session state for a player (e.g. expired offline state). */
+    public void clearSwapSession(UUID playerId) {
+        clearSession(playerId);
     }
 
     private void clearSession(UUID id) {

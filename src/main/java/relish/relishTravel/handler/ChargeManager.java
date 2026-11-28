@@ -12,7 +12,6 @@ import relish.relishTravel.RelishTravel;
 import relish.relishTravel.model.ChargeState;
 
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
@@ -31,8 +30,15 @@ public class ChargeManager {
     // Cached config values to avoid repeated lookups every tick
     private boolean actionBarEnabled;
     private boolean bossBarEnabled;
+    private boolean hudOff;
     private boolean soundsEnabled;
     private boolean particlesEnabled;
+    private boolean cancelOnMove;
+    private org.bukkit.Sound chargeSound;
+    private float soundVolume;
+    private float soundPitchMin;
+    private float soundPitchMax;
+    private org.bukkit.Particle chargeParticle;
 
     public ChargeManager(RelishTravel plugin) {
         this.plugin = plugin;
@@ -54,9 +60,41 @@ public class ChargeManager {
 
         this.actionBarEnabled = m.equals("ACTION_BAR");
         this.bossBarEnabled = m.equals("BOSSBAR");
+        this.hudOff = m.equals("OFF");
 
         this.soundsEnabled = plugin.getConfigManager().isChargeSoundEnabled();
         this.particlesEnabled = plugin.getConfigManager().isParticlesEnabled();
+        this.cancelOnMove = plugin.getConfigManager().isCancelOnMove();
+
+        // Parse sound/particle once per reload instead of Sound.valueOf/Particle.valueOf
+        // + config lookups on every tick per charging player.
+        try {
+            this.chargeSound = org.bukkit.Sound.valueOf(plugin.getConfigManager().getSoundType());
+        } catch (IllegalArgumentException e) {
+            this.chargeSound = null;
+            plugin.getLogger().warning("Invalid sound type: " + plugin.getConfigManager().getSoundType());
+        }
+        this.soundVolume = plugin.getConfigManager().getSoundVolume();
+        this.soundPitchMin = plugin.getConfigManager().getSoundPitchMin();
+        this.soundPitchMax = plugin.getConfigManager().getSoundPitchMax();
+
+        try {
+            this.chargeParticle = org.bukkit.Particle.valueOf(plugin.getConfigManager().getParticleType());
+        } catch (IllegalArgumentException e) {
+            this.chargeParticle = null;
+            plugin.getLogger().warning("Invalid particle type: " + plugin.getConfigManager().getParticleType());
+        }
+
+        // Restart the update task so changes to action-bar-update-ticks apply on reload.
+        if (taskId != -1) {
+            Bukkit.getScheduler().cancelTask(taskId);
+            taskId = -1;
+            startChargeUpdateTask();
+        }
+    }
+
+    public boolean isCancelOnMove() {
+        return cancelOnMove;
     }
 
     public void startCharge(Player player, double maxChargeTime) {
@@ -106,7 +144,10 @@ public class ChargeManager {
     private void startChargeUpdateTask() {
         int updateTicks = plugin.getConfigManager().getActionBarUpdateTicks();
         taskId = Bukkit.getScheduler().scheduleSyncRepeatingTask(plugin, () -> {
-            for (UUID playerId : Set.copyOf(chargingPlayers.keySet())) {
+            if (chargingPlayers.isEmpty()) {
+                return;
+            }
+            for (UUID playerId : chargingPlayers.keySet()) {
                 Player player = Bukkit.getPlayer(playerId);
                 if (player == null || !player.isOnline()) {
                     chargingPlayers.remove(playerId);
@@ -116,8 +157,6 @@ public class ChargeManager {
                 }
 
                 // If HUD is OFF, ensure any previously sent charge HUD is cleared and skip HUD updates.
-                String hudMode = plugin.getConfigManager().getHudMode();
-                boolean hudOff = hudMode != null && hudMode.trim().equalsIgnoreCase("OFF");
                 if (hudOff) {
                     BossBar bar = bossBars.remove(playerId);
                     if (bar != null) {
@@ -220,42 +259,35 @@ public class ChargeManager {
     }
 
     private void playSoundEffects(Player player, ChargeState state) {
+        if (chargeSound == null) {
+            return;
+        }
         long now = System.currentTimeMillis();
         UUID playerId = player.getUniqueId();
         Long lastSound = lastSoundTime.get(playerId);
 
         if (lastSound == null || now - lastSound >= 500) {
-            try {
-                org.bukkit.Sound sound = org.bukkit.Sound.valueOf(plugin.getConfigManager().getSoundType());
-                float pitchMin = plugin.getConfigManager().getSoundPitchMin();
-                float pitchMax = plugin.getConfigManager().getSoundPitchMax();
-                float pitch = pitchMin + (float) state.getChargePercent() * (pitchMax - pitchMin);
-                float volume = plugin.getConfigManager().getSoundVolume();
-                player.playSound(player.getLocation(), sound, volume, pitch);
-                lastSoundTime.put(playerId, now);
-            } catch (IllegalArgumentException e) {
-                plugin.getLogger().warning("Invalid sound type: " + plugin.getConfigManager().getSoundType());
-            }
+            float pitch = soundPitchMin + (float) state.getChargePercent() * (soundPitchMax - soundPitchMin);
+            player.playSound(player.getLocation(), chargeSound, soundVolume, pitch);
+            lastSoundTime.put(playerId, now);
         }
     }
 
     private void spawnParticles(Player player, ChargeState state) {
-        try {
-            org.bukkit.Particle particle = org.bukkit.Particle.valueOf(plugin.getConfigManager().getParticleType());
-            Location loc = player.getLocation().add(0, 1, 0);
+        if (chargeParticle == null) {
+            return;
+        }
+        Location loc = player.getLocation().add(0, 1, 0);
 
-            double radius = 0.5 + state.getChargePercent() * 0.5;
-            int particles = 5;
+        double radius = 0.5 + state.getChargePercent() * 0.5;
+        int particles = 5;
 
-            for (int i = 0; i < particles; i++) {
-                double angle = (2 * Math.PI * i) / particles;
-                double x = radius * Math.cos(angle);
-                double z = radius * Math.sin(angle);
+        for (int i = 0; i < particles; i++) {
+            double angle = (2 * Math.PI * i) / particles;
+            double x = radius * Math.cos(angle);
+            double z = radius * Math.sin(angle);
 
-                player.getWorld().spawnParticle(particle, loc.clone().add(x, 0, z), 1, 0, 0, 0, 0);
-            }
-        } catch (IllegalArgumentException e) {
-            plugin.getLogger().warning("Invalid particle type: " + plugin.getConfigManager().getParticleType());
+            player.getWorld().spawnParticle(chargeParticle, loc.clone().add(x, 0, z), 1, 0, 0, 0, 0);
         }
     }
 

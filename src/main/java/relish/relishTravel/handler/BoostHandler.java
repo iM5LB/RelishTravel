@@ -21,6 +21,17 @@ public class BoostHandler {
     private final LaunchHandler launchHandler;
     private final Map<UUID, Long> normalElytraCooldowns;
     private final Map<UUID, Integer> normalElytraBoostCounts;
+    private final Map<UUID, LimitCacheEntry> boostLimitCache;
+    private static final long LIMIT_CACHE_TTL_MS = 2000L;
+
+    private static class LimitCacheEntry {
+        final int limit;
+        final long timestamp;
+        LimitCacheEntry(int limit, long timestamp) {
+            this.limit = limit;
+            this.timestamp = timestamp;
+        }
+    }
     
     public BoostHandler(RelishTravel plugin, ConfigManager config,
                         MessageManager messages, LaunchHandler launchHandler) {
@@ -30,6 +41,7 @@ public class BoostHandler {
         this.launchHandler = launchHandler;
         this.normalElytraCooldowns = new ConcurrentHashMap<>();
         this.normalElytraBoostCounts = new ConcurrentHashMap<>();
+        this.boostLimitCache = new ConcurrentHashMap<>();
     }
     
     public void applyBoost(Player player) {
@@ -53,8 +65,23 @@ public class BoostHandler {
             
             UUID playerId = player.getUniqueId();
             long now = System.currentTimeMillis();
+
+            // Max-uses is checked before cooldown so an exhausted player sees
+            // "max boosts reached" rather than a misleading cooldown notice.
+            int maxUses = getPlayerBoostLimit(player);
+            int currentBoosts = normalElytraBoostCounts.getOrDefault(playerId, 0);
+
+            if (maxUses >= 0 && currentBoosts >= maxUses) {
+                messages.sendMessage(player, "boost.max-uses");
+
+                if (config.isDebugMode()) {
+                    plugin.getLogger().info("[DEBUG] [" + player.getName() + "] Max boosts reached for normal elytra (" + maxUses + ")");
+                }
+                return;
+            }
+
             Long cooldownEnd = normalElytraCooldowns.get(playerId);
-            
+
             if (!player.hasPermission("relishtravel.bypass.boost-cooldown")) {
                 if (cooldownEnd != null && now < cooldownEnd) {
                     long remainingMs = cooldownEnd - now;
@@ -62,26 +89,14 @@ public class BoostHandler {
                     Map<String, String> placeholders = new HashMap<>();
                     placeholders.put("time", formattedTime);
                     messages.sendMessage(player, "boost.cooldown", placeholders);
-                    
+
                     if (config.isDebugMode()) {
                         plugin.getLogger().info("[DEBUG] [" + player.getName() + "] Boost on cooldown (normal elytra): " + formattedTime);
                     }
                     return;
                 }
             }
-            
-            int maxUses = getPlayerBoostLimit(player);
-            int currentBoosts = normalElytraBoostCounts.getOrDefault(playerId, 0);
-            
-            if (maxUses >= 0 && currentBoosts >= maxUses) {
-                messages.sendMessage(player, "boost.max-uses");
-                
-                if (config.isDebugMode()) {
-                    plugin.getLogger().info("[DEBUG] [" + player.getName() + "] Max boosts reached for normal elytra (" + maxUses + ")");
-                }
-                return;
-            }
-            
+
             applyBoostVelocity(player);
             
             long cooldownMillis = config.getRightClickBoostCooldown() * 1000L;
@@ -94,6 +109,16 @@ public class BoostHandler {
             return;
         }
         
+        int maxUses = getPlayerBoostLimit(player);
+        if (maxUses >= 0 && launchData.rightClickBoostCount() >= maxUses) {
+            messages.sendMessage(player, "boost.max-uses");
+
+            if (config.isDebugMode()) {
+                plugin.getLogger().info("[DEBUG] [" + player.getName() + "] Max boosts reached (" + maxUses + ")");
+            }
+            return;
+        }
+
         if (!player.hasPermission("relishtravel.bypass.boost-cooldown")) {
             if (launchData.isRightClickBoostOnCooldown()) {
                 long remainingMs = launchData.rightClickBoostCooldownUntil() - System.currentTimeMillis();
@@ -101,24 +126,14 @@ public class BoostHandler {
                 Map<String, String> placeholders = new HashMap<>();
                 placeholders.put("time", formattedTime);
                 messages.sendMessage(player, "boost.cooldown", placeholders);
-                
+
                 if (config.isDebugMode()) {
                     plugin.getLogger().info("[DEBUG] [" + player.getName() + "] Boost on cooldown (RelishTravel): " + formattedTime);
                 }
                 return;
             }
         }
-        
-        int maxUses = getPlayerBoostLimit(player);
-        if (maxUses >= 0 && launchData.rightClickBoostCount() >= maxUses) {
-            messages.sendMessage(player, "boost.max-uses");
-            
-            if (config.isDebugMode()) {
-                plugin.getLogger().info("[DEBUG] [" + player.getName() + "] Max boosts reached (" + maxUses + ")");
-            }
-            return;
-        }
-        
+
         applyBoostVelocity(player);
         
         long cooldownMillis = config.getRightClickBoostCooldown() * 1000L;
@@ -135,10 +150,27 @@ public class BoostHandler {
     }
     
     public int getPlayerBoostLimit(Player player) {
+        // Bypass permission is always checked live so it takes effect instantly.
         if (player.hasPermission("relishtravel.boost.unlimited")) {
+            boostLimitCache.remove(player.getUniqueId());
             return -1;
         }
-        
+
+        // Cache the resolved limit briefly — this runs hasPermission() per config
+        // node and is called on every HUD update while gliding.
+        UUID playerId = player.getUniqueId();
+        long now = System.currentTimeMillis();
+        LimitCacheEntry cached = boostLimitCache.get(playerId);
+        if (cached != null && now - cached.timestamp < LIMIT_CACHE_TTL_MS) {
+            return cached.limit;
+        }
+
+        int limit = resolveBoostLimit(player);
+        boostLimitCache.put(playerId, new LimitCacheEntry(limit, now));
+        return limit;
+    }
+
+    private int resolveBoostLimit(Player player) {
         Map<String, Integer> permissionLimits = config.getBoostPermissionLimits();
         int defaultLimit = config.getMaxBoostsPerGlide();
         boolean matchedAnyPermission = false;
@@ -199,10 +231,12 @@ public class BoostHandler {
         UUID playerId = player.getUniqueId();
         normalElytraCooldowns.remove(playerId);
         normalElytraBoostCounts.remove(playerId);
+        boostLimitCache.remove(playerId);
     }
     
     public void cleanup() {
         normalElytraCooldowns.clear();
         normalElytraBoostCounts.clear();
+        boostLimitCache.clear();
     }
 }

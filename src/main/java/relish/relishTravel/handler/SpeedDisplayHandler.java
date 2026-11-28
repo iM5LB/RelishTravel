@@ -30,6 +30,17 @@ public class SpeedDisplayHandler {
     private final Map<UUID, Integer> lastHudStateCache;
     private final Map<UUID, BossBar> bossBars;
 
+    // Cached config values, refreshed on construction and config reload.
+    private HudMode cachedHudMode = HudMode.ACTION_BAR;
+    private int cachedHudState;
+    private boolean cachedShowSpeed;
+    private boolean cachedShowBoosts;
+    private BossBar.Color cachedBossBarColor = BossBar.Color.BLUE;
+    private BossBar.Overlay cachedBossBarOverlay = BossBar.Overlay.PROGRESS;
+    private boolean cachedAllowNormalElytraBoost;
+    private double bossBarMaxSpeed;
+    private int sweepCounter;
+
     private int taskId = -1;
 
     public SpeedDisplayHandler(RelishTravel plugin,
@@ -44,7 +55,31 @@ public class SpeedDisplayHandler {
         this.lastSpeedCache = new ConcurrentHashMap<>();
         this.lastHudStateCache = new ConcurrentHashMap<>();
         this.bossBars = new ConcurrentHashMap<>();
+        refreshConfigCache();
         startTask();
+    }
+
+    private void refreshConfigCache() {
+        cachedHudMode = parseHudMode(plugin.getConfigManager().getHudMode());
+        cachedShowSpeed = plugin.getConfigManager().isSpeedDisplayEnabled();
+        cachedShowBoosts = plugin.getConfigManager().isBoostDisplayEnabled();
+        String bossBarColorRaw = plugin.getConfigManager().getBossBarColor();
+        String bossBarOverlayRaw = plugin.getConfigManager().getBossBarOverlay();
+        cachedBossBarColor = parseBossBarColor(bossBarColorRaw);
+        cachedBossBarOverlay = parseBossBarOverlay(bossBarOverlayRaw);
+        cachedAllowNormalElytraBoost = plugin.getConfigManager().isAllowBoostForNormalElytra();
+
+        double maxH = plugin.getConfigManager().getMaxHorizontalVelocity();
+        double maxV = plugin.getConfigManager().getMaxVerticalVelocity();
+        bossBarMaxSpeed = Math.sqrt((maxH * maxH) + (maxV * maxV) + (maxH * maxH)) * 20.0;
+
+        int result = 17;
+        result = 31 * result + (cachedHudMode == null ? 0 : cachedHudMode.ordinal());
+        result = 31 * result + (cachedShowSpeed ? 1 : 0);
+        result = 31 * result + (cachedShowBoosts ? 1 : 0);
+        result = 31 * result + (bossBarColorRaw == null ? 0 : bossBarColorRaw.hashCode());
+        result = 31 * result + (bossBarOverlayRaw == null ? 0 : bossBarOverlayRaw.hashCode());
+        cachedHudState = result;
     }
 
     public void startDisplay(Player player) {
@@ -52,12 +87,14 @@ public class SpeedDisplayHandler {
     }
 
     public void onConfigReload() {
+        refreshConfigCache();
+
         // Force a HUD refresh next tick for everyone currently tracked.
         lastSpeedCache.clear();
         lastHudStateCache.clear();
 
         // If HUD is OFF after reload, clear remnants immediately.
-        HudMode mode = parseHudMode(plugin.getConfigManager().getHudMode());
+        HudMode mode = cachedHudMode;
         if (mode == HudMode.OFF) {
             for (Player p : Bukkit.getOnlinePlayers()) {
                 if (p != null && p.isOnline()) {
@@ -71,11 +108,12 @@ public class SpeedDisplayHandler {
             displaying.clear();
         }
 
-        // Ensure the task is running (it will clear HUD while OFF).
-        if (taskId == -1) {
-            // Re-start if it was previously cancelled.
-            startTask();
+        // Restart the task so changes to action-bar-update-ticks apply on reload.
+        if (taskId != -1) {
+            Bukkit.getScheduler().cancelTask(taskId);
+            taskId = -1;
         }
+        startTask();
     }
 
     public void stopDisplay(Player player) {
@@ -95,19 +133,22 @@ public class SpeedDisplayHandler {
         if (updateTicks <= 0) {
             updateTicks = 4;
         }
+        final int periodTicks = updateTicks;
         taskId = Bukkit.getScheduler().scheduleSyncRepeatingTask(plugin, () -> {
-            // Safety net: ensure all currently gliding players are tracked, even if events were missed.
-            HudMode mode = parseHudMode(plugin.getConfigManager().getHudMode());
+            HudMode mode = cachedHudMode;
             if (mode == HudMode.OFF) {
                 // Hard-disable: clear any previously sent HUD for all online players.
-                for (Player p : Bukkit.getOnlinePlayers()) {
-                    if (p != null && p.isOnline()) {
-                        BossBar bar = bossBars.remove(p.getUniqueId());
-                        if (bar != null) {
-                            p.hideBossBar(bar);
+                // Skip the player sweep entirely when nothing is being tracked.
+                if (!bossBars.isEmpty() || !displaying.isEmpty()) {
+                    for (Player p : Bukkit.getOnlinePlayers()) {
+                        if (p != null && p.isOnline()) {
+                            BossBar bar = bossBars.remove(p.getUniqueId());
+                            if (bar != null) {
+                                p.hideBossBar(bar);
+                            }
+                            // Action bar persists client-side until replaced; force-clear it.
+                            clearActionBar(p);
                         }
-                        // Action bar persists client-side until replaced; force-clear it.
-                        clearActionBar(p);
                     }
                 }
                 displaying.clear();
@@ -116,7 +157,11 @@ public class SpeedDisplayHandler {
                 return;
             }
 
-            if (mode != HudMode.OFF) {
+            // Safety net: pick up gliding players whose glide-start event was missed.
+            // Runs once per second instead of every update tick — EntityToggleGlideEvent
+            // already tracks players via startDisplay().
+            if (++sweepCounter >= 20 / Math.max(1, periodTicks)) {
+                sweepCounter = 0;
                 for (Player p : Bukkit.getOnlinePlayers()) {
                     if (p != null && p.isOnline() && p.isGliding()) {
                         displaying.add(p.getUniqueId());
@@ -124,7 +169,7 @@ public class SpeedDisplayHandler {
                 }
             }
 
-            for (UUID playerId : Set.copyOf(displaying)) {
+            for (UUID playerId : displaying) {
                 Player player = Bukkit.getPlayer(playerId);
                 if (player == null || !player.isOnline() || !player.isGliding()) {
                     displaying.remove(playerId);
@@ -140,11 +185,11 @@ public class SpeedDisplayHandler {
 
                 updateHud(player);
             }
-        }, 0L, updateTicks);
+        }, 0L, periodTicks);
     }
 
     private void updateHud(Player player) {
-        HudMode mode = parseHudMode(plugin.getConfigManager().getHudMode());
+        HudMode mode = cachedHudMode;
         UUID playerId = player.getUniqueId();
         if (mode == HudMode.OFF) {
             // Fully disable glide HUD: hide any active bossbar and stop tracking the player.
@@ -171,7 +216,7 @@ public class SpeedDisplayHandler {
         ) * 20.0;
 
         int speedInt = (int) Math.abs(speed);
-        int hudState = computeHudState(mode);
+        int hudState = cachedHudState;
 
         Integer lastSpeed = lastSpeedCache.get(playerId);
         Integer lastHudState = lastHudStateCache.get(playerId);
@@ -197,8 +242,8 @@ public class SpeedDisplayHandler {
                 BossBar created = BossBar.bossBar(
                     message,
                     0.0f,
-                    parseBossBarColor(plugin.getConfigManager().getBossBarColor()),
-                    parseBossBarOverlay(plugin.getConfigManager().getBossBarOverlay())
+                    cachedBossBarColor,
+                    cachedBossBarOverlay
                 );
                 player.showBossBar(created);
                 return created;
@@ -206,8 +251,8 @@ public class SpeedDisplayHandler {
 
             bar.name(message);
             bar.progress(computeBossBarProgress(speed));
-            bar.color(parseBossBarColor(plugin.getConfigManager().getBossBarColor()));
-            bar.overlay(parseBossBarOverlay(plugin.getConfigManager().getBossBarOverlay()));
+            bar.color(cachedBossBarColor);
+            bar.overlay(cachedBossBarOverlay);
         } else {
             BossBar bar = bossBars.remove(playerId);
             if (bar != null) {
@@ -216,19 +261,9 @@ public class SpeedDisplayHandler {
         }
     }
 
-    private int computeHudState(HudMode mode) {
-        int result = 17;
-        result = 31 * result + (mode == null ? 0 : mode.ordinal());
-        result = 31 * result + (plugin.getConfigManager().isSpeedDisplayEnabled() ? 1 : 0);
-        result = 31 * result + (plugin.getConfigManager().isBoostDisplayEnabled() ? 1 : 0);
-        result = 31 * result + plugin.getConfigManager().getBossBarColor().hashCode();
-        result = 31 * result + plugin.getConfigManager().getBossBarOverlay().hashCode();
-        return result;
-    }
-
     private Component buildHudMessage(int speedInt, BoostState boostState) {
-        boolean showSpeed = plugin.getConfigManager().isSpeedDisplayEnabled();
-        boolean showBoosts = plugin.getConfigManager().isBoostDisplayEnabled();
+        boolean showSpeed = cachedShowSpeed;
+        boolean showBoosts = cachedShowBoosts;
 
         Component message = Component.empty();
         boolean hasAnySection = false;
@@ -276,7 +311,7 @@ public class SpeedDisplayHandler {
                 max = boostHandler.getPlayerBoostLimit(player);
                 used = launchData.rightClickBoostCount();
             }
-        } else if (plugin.getConfigManager().isAllowBoostForNormalElytra()) {
+        } else if (cachedAllowNormalElytraBoost) {
             max = boostHandler.getPlayerBoostLimit(player);
             used = boostHandler.getNormalElytraBoostCount(player);
         }
@@ -291,13 +326,10 @@ public class SpeedDisplayHandler {
     private record BoostState(boolean known, boolean unlimited, int used, int max) {}
 
     private float computeBossBarProgress(double speedBlocksPerSecond) {
-        double maxH = plugin.getConfigManager().getMaxHorizontalVelocity();
-        double maxV = plugin.getConfigManager().getMaxVerticalVelocity();
-        double maxSpeed = Math.sqrt((maxH * maxH) + (maxV * maxV) + (maxH * maxH)) * 20.0;
-        if (maxSpeed <= 0.0) {
+        if (bossBarMaxSpeed <= 0.0) {
             return 0.0f;
         }
-        double progress = Math.max(0.0, Math.min(1.0, speedBlocksPerSecond / maxSpeed));
+        double progress = Math.max(0.0, Math.min(1.0, speedBlocksPerSecond / bossBarMaxSpeed));
         return (float) progress;
     }
 

@@ -10,6 +10,10 @@ public class ConfigManager {
     private final RelishTravel plugin;
     private FileConfiguration config;
     private final ConfigUpdater updater;
+    private java.util.Map<String, Integer> boostPermissionLimitsCache;
+    private String cachedChargeTrigger;
+    private String cachedBoostTrigger;
+    private boolean legacySneakJumpTrigger;
     
     public ConfigManager(RelishTravel plugin) {
         this.plugin = plugin;
@@ -20,6 +24,11 @@ public class ConfigManager {
         updater.updateConfig();
         plugin.reloadConfig();
         this.config = plugin.getConfig();
+        this.boostPermissionLimitsCache = null;
+        this.cachedChargeTrigger = computeChargeTrigger();
+        this.cachedBoostTrigger = computeBoostTrigger();
+        this.legacySneakJumpTrigger = config.isString("charge.trigger")
+                && "SNEAK_JUMP".equalsIgnoreCase(config.getString("charge.trigger", "").trim());
     }
     
     public FileConfiguration getConfig() {
@@ -48,6 +57,10 @@ public class ConfigManager {
      * All modes release/launch on sneak release.
      */
     public String getChargeTrigger() {
+        return cachedChargeTrigger != null ? cachedChargeTrigger : computeChargeTrigger();
+    }
+
+    private String computeChargeTrigger() {
         // New single-key format
         if (config.contains("charge.trigger") && config.isString("charge.trigger")) {
             String val = config.getString("charge.trigger", "SNEAK_JUMP");
@@ -121,6 +134,10 @@ public class ConfigManager {
     }
     
     public String getBoostTrigger() {
+        return cachedBoostTrigger != null ? cachedBoostTrigger : computeBoostTrigger();
+    }
+
+    private String computeBoostTrigger() {
         String val = config.getString("launch.boost.trigger", "SNEAK");
         if (val == null) return "SNEAK";
         String upper = val.trim().toUpperCase();
@@ -129,7 +146,15 @@ public class ConfigManager {
         }
         return "SNEAK";
     }
-    
+
+    /**
+     * True when the raw config uses the literal "SNEAK_JUMP" trigger string
+     * (pre-v5 migration check). Cached at loadConfig time.
+     */
+    public boolean isLegacySneakJumpTrigger() {
+        return legacySneakJumpTrigger;
+    }
+
     public double getRightClickBoostSpeed() {
         return config.getDouble("launch.boost.speed", 0.8);
     }
@@ -143,9 +168,13 @@ public class ConfigManager {
     }
     
     public java.util.Map<String, Integer> getBoostPermissionLimits() {
+        if (boostPermissionLimitsCache != null) {
+            return boostPermissionLimitsCache;
+        }
         java.util.Map<String, Integer> limits = new java.util.HashMap<>();
         org.bukkit.configuration.ConfigurationSection section = config.getConfigurationSection("launch.boost.permission-limits");
         if (section == null) {
+            boostPermissionLimitsCache = limits;
             return limits;
         }
 
@@ -153,6 +182,7 @@ public class ConfigManager {
         // "relishtravel.boost.vip-plus" may be loaded as nested sections.
         // Flatten the tree back into permission nodes.
         flattenPermissionLimits(section, "", limits);
+        boostPermissionLimitsCache = limits;
         return limits;
     }
 

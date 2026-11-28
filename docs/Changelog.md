@@ -2,6 +2,23 @@
 
 All notable changes to RelishTravel.
 
+## [1.0.9] - 2026-11-28
+
+### Fixed
+- Launch is no longer attempted while airborne — releasing sneak mid-air cancels the charge silently instead of failing with an "in-air" message.
+- Launch cooldown message no longer shows while already gliding; cooldown is now checked after state checks so "already flying"/safety messages take priority.
+- Boost max-uses message now shows correctly when boosts are exhausted instead of a misleading cooldown timer (both launch and normal-Elytra paths).
+- Removed chat spam from chestplate auto-swap — "Elytra equipped" and "Chestplate re-equipped" messages are gone; the swap is now silent.
+
+### Performance
+- Eliminated per-tick config lookups and string parsing in the speed HUD and charge tick (`getHudMode`, sound/particle enums, boost permission limits now cached per reload).
+- Fixed leaked scheduler tasks: glide-activation tasks were never cancelled on launch end (task id removed before lookup), accumulating one zombie task per launch.
+- Throttled the gliding-player sweep to once per second and skipped it entirely when the HUD is off.
+- Cached `SafetyValidator`, trigger modes, and cancel-on-move flag; pre-filtered jump detection before allocating velocity vectors.
+- Fixed per-player state leaks in `ChargeListener`, `SafetyListener`, `SpeedDisplayHandler`, `BoostHandler`, and `ElytraHandler` swap sessions on quit/expiry.
+- `/rt reload` now restarts repeating tasks so `action-bar-update-ticks` changes apply without a restart.
+- Reduced allocations in hot paths (`Set.copyOf`, `ItemMeta` reads on interact).
+
 ## [1.0.8] - 2026-07-12
 
 ### Added

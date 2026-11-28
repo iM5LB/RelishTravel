@@ -135,9 +135,15 @@ public class PersistenceHandler {
     
     public void cleanupExpiredStates() {
         long now = System.currentTimeMillis();
-        disconnectedStates.entrySet().removeIf(entry -> 
-            (now - entry.getValue().disconnectTime) > STATE_TIMEOUT_MS
-        );
+        disconnectedStates.entrySet().removeIf(entry -> {
+            if ((now - entry.getValue().disconnectTime) > STATE_TIMEOUT_MS) {
+                // Flight state expired — drop the matching elytra swap session too
+                // so swapElytraSlot/swapSessionTag don't leak for offline players.
+                elytraHandler.clearSwapSession(entry.getKey());
+                return true;
+            }
+            return false;
+        });
     }
     
     public void cleanup() {

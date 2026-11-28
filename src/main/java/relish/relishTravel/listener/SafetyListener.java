@@ -23,10 +23,12 @@ public class SafetyListener implements Listener {
     
     private final RelishTravel plugin;
     private final ChargeManager chargeManager;
+    private final relish.relishTravel.validator.SafetyValidator safetyValidator;
     
     public SafetyListener(RelishTravel plugin, ChargeManager chargeManager) {
         this.plugin = plugin;
         this.chargeManager = chargeManager;
+        this.safetyValidator = new relish.relishTravel.validator.SafetyValidator(plugin.getConfigManager());
     }
     
     @EventHandler(priority = EventPriority.MONITOR)
@@ -54,7 +56,7 @@ public class SafetyListener implements Listener {
             return;
         }
         
-        if (!plugin.getConfigManager().isCancelOnMove()) {
+        if (!chargeManager.isCancelOnMove()) {
             return;
         }
         
@@ -64,8 +66,7 @@ public class SafetyListener implements Listener {
         }
         
         double tolerance = 0.1;
-        if (new relish.relishTravel.validator.SafetyValidator(plugin.getConfigManager())
-                .hasMovedBeyondTolerance(state.startLocation(), player.getLocation(), tolerance)) {
+        if (safetyValidator.hasMovedBeyondTolerance(state.startLocation(), player.getLocation(), tolerance)) {
             chargeManager.cancelCharge(player);
             plugin.getMessageManager().sendMessage(player, "charge.cancelled-moved");
         }
@@ -119,6 +120,15 @@ public class SafetyListener implements Listener {
         
         if (chargeManager.isCharging(player)) {
             chargeManager.cancelCharge(player);
+        }
+
+        // Drop per-player HUD/boost state so the handler maps don't leak entries
+        // for players who quit mid-glide (PersistenceListener handles relog restore).
+        if (plugin.getSpeedDisplayHandler() != null) {
+            plugin.getSpeedDisplayHandler().stopDisplay(player);
+        }
+        if (plugin.getRightClickBoostHandler() != null) {
+            plugin.getRightClickBoostHandler().clearCooldown(player);
         }
     }
     

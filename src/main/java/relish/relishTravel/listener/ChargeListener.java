@@ -6,6 +6,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import relish.relishTravel.RelishTravel;
 import relish.relishTravel.config.ConfigManager;
 import relish.relishTravel.handler.ChargeManager;
@@ -151,7 +152,11 @@ public class ChargeListener implements Listener {
         }
 
         if (event.getTo() != null && event.getFrom() != null) {
-            if (state == null && player.getVelocity().getY() > 0.08) {
+            // Cheap pre-filter: only upward-moving packets can be a jump —
+            // avoids a getVelocity() Vector allocation on every move event.
+            boolean movedUp = event.getTo().getY() > event.getFrom().getY();
+
+            if (state == null && movedUp && player.getVelocity().getY() > 0.08) {
                 long now = System.currentTimeMillis();
                 Long lastJump = lastJumpTime.get(playerId);
 
@@ -235,18 +240,6 @@ public class ChargeListener implements Listener {
             return false;
         }
         
-        if (plugin.getLaunchHandler().isOnCooldown(player)) {
-            long remainingMs = plugin.getLaunchHandler().getRemainingCooldownMs(player);
-            String formattedTime = String.format("%.2fs", remainingMs / 1000.0);
-            java.util.Map<String, String> placeholders = new java.util.HashMap<>();
-            placeholders.put("time", formattedTime);
-            messages.sendMessage(player, "launch.cooldown", placeholders);
-            if (config.isDebugMode()) {
-                plugin.getLogger().info("[DEBUG] [" + player.getName() + "] On cooldown: " + formattedTime);
-            }
-            return false;
-        }
-        
         if (!safetyValidator.canStartCharge(player, messages, skipGroundCheck)) {
             if (config.isDebugMode()) {
                 plugin.getLogger().info("[DEBUG] [" + player.getName() + "] Failed safety checks");
@@ -258,6 +251,20 @@ public class ChargeListener implements Listener {
             messages.sendMessage(player, "safety.chest-slot-blocked");
             if (config.isDebugMode()) {
                 plugin.getLogger().info("[DEBUG] [" + player.getName() + "] Cannot use Elytra");
+            }
+            return false;
+        }
+
+        // Cooldown is checked last so state messages (already flying, in water, etc.)
+        // take priority over the cooldown notice.
+        if (plugin.getLaunchHandler().isOnCooldown(player)) {
+            long remainingMs = plugin.getLaunchHandler().getRemainingCooldownMs(player);
+            String formattedTime = String.format("%.2fs", remainingMs / 1000.0);
+            java.util.Map<String, String> placeholders = new java.util.HashMap<>();
+            placeholders.put("time", formattedTime);
+            messages.sendMessage(player, "launch.cooldown", placeholders);
+            if (config.isDebugMode()) {
+                plugin.getLogger().info("[DEBUG] [" + player.getName() + "] On cooldown: " + formattedTime);
             }
             return false;
         }
@@ -273,6 +280,15 @@ public class ChargeListener implements Listener {
         chargeManager.startCharge(player, config.getChargeMaxTime());
     }
     
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        // Clean up per-player trigger state so the maps don't grow forever.
+        UUID playerId = event.getPlayer().getUniqueId();
+        sneakingPlayers.remove(playerId);
+        lastJumpTime.remove(playerId);
+        pendingTriggers.remove(playerId);
+    }
+
     private void handleChargeRelease(Player player) {
         if (!chargeManager.isCharging(player)) {
             if (config.isDebugMode()) {
@@ -283,6 +299,16 @@ public class ChargeListener implements Listener {
         
         if (config.isDebugMode()) {
             plugin.getLogger().info("[DEBUG] [" + player.getName() + "] Sneak released - attempting launch");
+        }
+        
+        // Don't check for launch while the player is airborne — wait until they're on the ground.
+        if (!player.isOnGround()) {
+            if (config.isDebugMode()) {
+                plugin.getLogger().info("[DEBUG] [" + player.getName() + "] Launch skipped - player is in air");
+            }
+            chargeManager.cancelCharge(player);
+            player.sendActionBar(net.kyori.adventure.text.Component.empty());
+            return;
         }
         
         boolean success = plugin.getLaunchHandler().executeLaunch(player);
@@ -303,13 +329,8 @@ public class ChargeListener implements Listener {
     }
 
     private boolean isLegacySneakJump() {
-        // Legacy: charge.trigger was the string "SNEAK_JUMP" before v5.
-        // With the new single trigger key this is now just SNEAK_JUMP.
-        // Keep this check so the old PlayerMove path still works during migration.
-        if (config.getConfig() != null && config.getConfig().isString("charge.trigger")) {
-            String val = config.getConfig().getString("charge.trigger", "");
-            return val != null && val.trim().equalsIgnoreCase("SNEAK_JUMP");
-        }
-        return false;
+        // Cached at config load — checks the raw "charge.trigger" string
+        // for the literal "SNEAK_JUMP" value (pre-v5 migration path).
+        return config.isLegacySneakJumpTrigger();
     }
 }

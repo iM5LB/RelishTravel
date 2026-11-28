@@ -239,14 +239,13 @@ public class LaunchHandler {
                 ticksRunning++;
                 
                 if (!player.isOnline() || !activeLaunches.containsKey(playerId)) {
-                    glideTaskIds.remove(playerId);
-                    Integer taskId = glideTaskIds.get(playerId);
+                    Integer taskId = glideTaskIds.remove(playerId);
                     if (taskId != null) {
                         Bukkit.getScheduler().cancelTask(taskId);
                     }
                     return;
                 }
-                
+
                 LaunchData launchData = activeLaunches.get(playerId);
                 int currentY = player.getLocation().getBlockY();
                 int heightGained = currentY - launchData.launchY();
@@ -270,11 +269,11 @@ public class LaunchHandler {
                     double yVelocity = player.getVelocity().getY();
                     if (yVelocity < -0.1 && heightGained > 5) {
                         player.setGliding(true);
-                        
+
                         if (config.isAutoGlideEquipSoundEnabled()) {
                             player.playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_ELYTRA, 1.0f, 1.0f);
                         }
-                        
+
                         Integer taskId = glideTaskIds.remove(playerId);
                         if (taskId != null) {
                             Bukkit.getScheduler().cancelTask(taskId);

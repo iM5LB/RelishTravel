@@ -60,13 +60,7 @@ public class MessageManager {
     public String getMessage(String path) {
         String fullPath = "messages." + path;
         
-        if (messageCache.containsKey(fullPath)) {
-            return messageCache.get(fullPath);
-        }
-        
-        String message = messages.getString(fullPath, "");
-        messageCache.put(fullPath, message);
-        return message;
+        return messageCache.computeIfAbsent(fullPath, k -> messages.getString(k, ""));
     }
     
     public String getMessage(String path, Map<String, String> placeholders) {

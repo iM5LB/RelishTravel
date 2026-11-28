@@ -142,7 +142,12 @@ public class ElytraProtectionListener implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPlayerInteract(PlayerInteractEvent event) {
         Player player = event.getPlayer();
-        
+
+        // Cheap gate first — avoids reading chestplate ItemMeta on every interact event.
+        if (!launchHandler.hasActiveLaunch(player)) {
+            return;
+        }
+
         ItemStack chestplate = player.getInventory().getChestplate();
         if (chestplate == null || chestplate.getType() != Material.ELYTRA || !isVirtualElytra(chestplate)) {
             return;
