@@ -5,7 +5,7 @@ Quick installation guide.
 ## Requirements
 
 - **Minecraft**: 1.20+
-- **Server**: Paper, Purpur, or Paper-based fork
+- **Server**: Paper, Purpur, Folia, or Paper-based fork
 - **Java**: 17+
 
 ## Installation Steps
@@ -46,7 +46,7 @@ Sneak + Jump → Land → Release Sneak → Launch!
 
 **Plugin not loading?**
 - Check Java version: `java -version` (must be 17+)
-- Verify Paper-based server
+- Verify Paper/Purpur/Folia-based server
 - Check console for errors
 
 **Launch not working?**

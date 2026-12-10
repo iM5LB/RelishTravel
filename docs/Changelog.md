@@ -2,6 +2,11 @@
 
 All notable changes to RelishTravel.
 
+## [Unreleased]
+
+### Added
+- Folia support — all scheduling moved to region/entity schedulers; `folia-supported: true` in `plugin.yml`.
+
 ## [1.0.9] - 2026-11-28
 
 ### Fixed

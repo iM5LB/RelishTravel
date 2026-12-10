@@ -2,7 +2,20 @@
 
 ## Safe, controlled Elytra launch system with automatic gliding
 
-<img width="1493" height="861" alt="RelishTravel-Banner" src="https://github.com/user-attachments/assets/1fce8291-bd0b-4137-ae8e-cba664f8dc5a" />
+<img width="1493" height="861" alt="RelishTravel-Banner" src="https://github.com/iM5LB/RelishTravel/raw/main/docs/assets/RelishTravelBanner.png" />
+
+<p>
+  <a href="https://relishes.studio/"><img src="https://raw.githubusercontent.com/iM5LB/RelishTravel/main/assets/badges/website.png" alt="Relish Plugins" height="56"></a>
+  <a href="https://papermc.io/"><img src="https://raw.githubusercontent.com/iM5LB/RelishTravel/main/assets/badges/paper.png" alt="Paper" height="56"></a>
+  <a href="https://purpurmc.org/"><img src="https://raw.githubusercontent.com/iM5LB/RelishTravel/main/assets/badges/purpur.png" alt="Purpur" height="56"></a>
+  <a href="https://papermc.io/downloads/folia"><img src="https://raw.githubusercontent.com/iM5LB/RelishTravel/main/assets/badges/folia.png" alt="Folia" height="56"></a>
+  <a href="https://im5lb.github.io/RelishTravel/"><img src="https://raw.githubusercontent.com/iM5LB/RelishTravel/main/assets/badges/gitbook.png" alt="Documentation" height="56"></a>
+  <a href="https://modrinth.com/plugin/relishtravel"><img src="https://raw.githubusercontent.com/iM5LB/RelishTravel/main/assets/badges/modrinth.png" alt="Modrinth" height="56"></a>
+  <a href="https://discord.gg/jDr2KZcGXk"><img src="https://raw.githubusercontent.com/iM5LB/RelishTravel/main/assets/badges/discord-plural.png" alt="Discord" height="56"></a>
+  <a href="https://github.com/iM5LB/RelishTravel"><img src="https://raw.githubusercontent.com/iM5LB/RelishTravel/main/assets/badges/github.png" alt="GitHub" height="56"></a>
+  <a href="https://github.com/iM5LB/RelishTravel/issues"><img src="https://raw.githubusercontent.com/iM5LB/RelishTravel/main/assets/badges/issues.png" alt="Issues" height="56"></a>
+  <a href="https://creators.sa/m5lb"><img src="https://raw.githubusercontent.com/iM5LB/RelishTravel/main/assets/badges/donate.png" alt="Donate" height="56"></a>
+</p>
 
 </div>
 
@@ -26,7 +39,7 @@ RelishTravel transforms Elytra flight with charge-based launching, mid-air boost
 | Component | Requirement |
 |-----------|-------------|
 | **Minecraft** | 1.20+ |
-| **Server** | Paper, Purpur, or Paper-based forks |
+| **Server** | Paper, Purpur, Folia, or Paper-based forks |
 | **Java** | 17+ |
 
 ---

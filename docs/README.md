@@ -1,8 +1,8 @@
 # RelishTravel Documentation
 
-![RelishTravel](assets/RelishTravelBanner.png)
+![RelishTravel](https://github.com/iM5LB/RelishTravel/raw/main/docs/assets/RelishTravelBanner.png)
 
-Official documentation for **RelishTravel** — safe, controlled Elytra launch and boost for Paper 1.20+.
+Official documentation for **RelishTravel** — safe, controlled Elytra launch and boost for Paper, Purpur, and Folia 1.20+.
 
 ## What is RelishTravel?
 
@@ -16,8 +16,6 @@ RelishTravel improves Elytra flight with:
 - English and Arabic language support
 
 Open source and free on [GitHub](https://github.com/iM5LB/RelishTravel) and [Modrinth](https://modrinth.com/plugin/relishtravel).
-
-[![M5LB Store](assets/M5LBStore.png)](https://m5lb.run.place/)
 
 ## Quick Links
 
@@ -42,7 +40,7 @@ Open source and free on [GitHub](https://github.com/iM5LB/RelishTravel) and [Mod
 | Component | Requirement |
 |-----------|-------------|
 | Minecraft | 1.20+ |
-| Server | Paper, Purpur, or Paper-based forks |
+| Server | Paper, Purpur, Folia, or Paper-based forks |
 | Java | 17+ |
 
 ## Getting Help

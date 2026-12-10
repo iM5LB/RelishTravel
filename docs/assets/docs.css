@@ -754,28 +754,6 @@ body {
   box-shadow: 0 8px 28px var(--shadow-lg);
 }
 
-/* Store promo (M5LBStore.png) — centered */
-.doc p:has(> a > img[src*="M5LBStore"]) {
-  text-align: center;
-}
-
-.doc a:has(> img[src*="M5LBStore"]) {
-  display: inline-block;
-}
-
-.doc a > img[src*="M5LBStore"] {
-  display: block;
-  max-width: min(100%, 420px);
-  margin: 12px auto 8px;
-  border-radius: 10px;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-.doc a:hover > img[src*="M5LBStore"] {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px var(--shadow-lg);
-}
-
 .doc hr {
   border: none;
   border-top: 1px solid var(--border);
