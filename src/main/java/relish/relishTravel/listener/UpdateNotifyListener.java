@@ -20,11 +20,11 @@ public class UpdateNotifyListener implements Listener {
         Player player = event.getPlayer();
         
         if (player.hasPermission("relishtravel.admin")) {
-            plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            player.getScheduler().runDelayed(plugin, t -> {
                 if (player.isOnline() && plugin.getUpdateChecker() != null) {
                     plugin.getUpdateChecker().notifyPlayer(player);
                 }
-            }, 40L);
+            }, () -> {}, 40L);
         }
     }
 }

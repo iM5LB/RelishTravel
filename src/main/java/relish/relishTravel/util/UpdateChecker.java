@@ -25,7 +25,7 @@ public class UpdateChecker {
     }
     
     public void checkForUpdates() {
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
+        plugin.getServer().getAsyncScheduler().runNow(plugin, t -> {
             try {
                 URL url = new URL("https://api.github.com/repos/im5lb/RelishTravel/releases/latest");
                 HttpURLConnection connection = (HttpURLConnection) url.openConnection();

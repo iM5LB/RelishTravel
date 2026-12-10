@@ -64,11 +64,11 @@ public class ElytraProtectionListener implements Listener {
         // launch, end the launch cleanly on the next tick so the state doesn't go stale.
         if (event.getSlotType() == InventoryType.SlotType.ARMOR && event.getSlot() == 38) {
             if (chestplate != null && chestplate.getType() == Material.ELYTRA && !isVirtualElytra(chestplate)) {
-                org.bukkit.Bukkit.getScheduler().runTask(plugin, () -> {
+                player.getScheduler().run(plugin, t -> {
                     if (launchHandler.hasActiveLaunch(player)) {
                         launchHandler.handleGlideEnd(player);
                     }
-                });
+                }, () -> {});
             }
         }
         

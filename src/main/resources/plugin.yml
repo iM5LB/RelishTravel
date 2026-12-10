@@ -2,6 +2,7 @@ name: RelishTravel
 version: '${project.version}'
 main: relish.relishTravel.RelishTravel
 api-version: '1.20'
+folia-supported: true
 author: RelishDev
 description: Safe, controlled Elytra launch system with automatic gliding
 website: https://modrinth.com/plugin/relishtravel

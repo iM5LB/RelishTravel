@@ -174,9 +174,7 @@ public class SafetyListener implements Listener {
     public void onPlayerRespawn(PlayerRespawnEvent event) {
         Player player = event.getPlayer();
         
-        org.bukkit.Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            cleanupPlayer(player);
-        }, 1L);
+        player.getScheduler().runDelayed(plugin, t -> cleanupPlayer(player), () -> {}, 1L);
     }
     
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

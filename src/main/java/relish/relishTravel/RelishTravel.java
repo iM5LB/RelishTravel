@@ -78,7 +78,7 @@ public class RelishTravel extends JavaPlugin {
             registerCommands();
             registerDynamicPermissions();
             
-            getServer().getScheduler().runTaskTimer(this, () -> {
+            getServer().getGlobalRegionScheduler().runAtFixedRate(this, t -> {
                 if (persistenceHandler != null) {
                     persistenceHandler.cleanupExpiredStates();
                 }

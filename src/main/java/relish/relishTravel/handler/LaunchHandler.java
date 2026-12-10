@@ -3,7 +3,7 @@ package relish.relishTravel.handler;
 import org.bukkit.*;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.scheduler.BukkitTask;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.util.Vector;
 import relish.relishTravel.RelishTravel;
 import relish.relishTravel.config.ConfigManager;
@@ -28,7 +28,7 @@ public class LaunchHandler {
     
     private final Map<UUID, Long> cooldowns;
     private final Map<UUID, LaunchData> activeLaunches;
-    private final Map<UUID, Integer> glideTaskIds;
+    private final Map<UUID, ScheduledTask> glideTaskIds;
     
     public LaunchHandler(RelishTravel plugin, ConfigManager config, MessageManager messages, 
                          ChargeManager chargeManager, ElytraHandler elytraHandler) {
@@ -149,9 +149,9 @@ public class LaunchHandler {
     public void handleGlideEnd(Player player) {
         UUID playerId = player.getUniqueId();
         LaunchData launchData = activeLaunches.remove(playerId);
-        Integer taskId = glideTaskIds.remove(playerId);
-        if (taskId != null) {
-            Bukkit.getScheduler().cancelTask(taskId);
+        ScheduledTask task = glideTaskIds.remove(playerId);
+        if (task != null) {
+            task.cancel();
         }
         if (plugin.getSpeedDisplayHandler() != null) {
             plugin.getSpeedDisplayHandler().stopDisplay(player);
@@ -203,8 +203,8 @@ public class LaunchHandler {
     }
     
     public void cleanup() {
-        for (Integer taskId : glideTaskIds.values()) {
-            Bukkit.getScheduler().cancelTask(taskId);
+        for (ScheduledTask task : glideTaskIds.values()) {
+            task.cancel();
         }
         glideTaskIds.clear();
         activeLaunches.clear();
@@ -225,83 +225,72 @@ public class LaunchHandler {
     
     private void startGlideActivationTask(Player player) {
         UUID playerId = player.getUniqueId();
-        Integer existingTaskId = glideTaskIds.get(playerId);
-        if (existingTaskId != null) {
-            Bukkit.getScheduler().cancelTask(existingTaskId);
+        ScheduledTask existing = glideTaskIds.get(playerId);
+        if (existing != null) {
+            existing.cancel();
         }
-        
-        BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
-            private int ticksRunning = 0;
-            private final int maxTicks = 100;
-            
-            @Override
-            public void run() {
-                ticksRunning++;
-                
-                if (!player.isOnline() || !activeLaunches.containsKey(playerId)) {
-                    Integer taskId = glideTaskIds.remove(playerId);
-                    if (taskId != null) {
-                        Bukkit.getScheduler().cancelTask(taskId);
-                    }
-                    return;
-                }
 
-                LaunchData launchData = activeLaunches.get(playerId);
-                int currentY = player.getLocation().getBlockY();
-                int heightGained = currentY - launchData.launchY();
-                if (player.isOnGround() && !player.isGliding()) {
-                    handleGlideEnd(player);
-                    Integer taskId = glideTaskIds.remove(playerId);
-                    if (taskId != null) {
-                        Bukkit.getScheduler().cancelTask(taskId);
-                    }
-                    return;
-                }
-                if (ticksRunning >= maxTicks && !player.isGliding()) {
-                    handleGlideEnd(player);
-                    Integer taskId = glideTaskIds.remove(playerId);
-                    if (taskId != null) {
-                        Bukkit.getScheduler().cancelTask(taskId);
-                    }
-                    return;
-                }
-                if (config.isAutoGlideEnabled() && !player.isGliding()) {
-                    double yVelocity = player.getVelocity().getY();
-                    if (yVelocity < -0.1 && heightGained > 5) {
-                        player.setGliding(true);
+        // Per-player repeating task on the entity scheduler — reads/writes
+        // player state (velocity, gliding, location) every tick (Folia).
+        final int[] ticksRunning = {0};
+        final int maxTicks = 100;
+        ScheduledTask task = player.getScheduler().runAtFixedRate(plugin, st -> {
+            ticksRunning[0]++;
 
-                        if (config.isAutoGlideEquipSoundEnabled()) {
-                            player.playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_ELYTRA, 1.0f, 1.0f);
-                        }
+            if (!player.isOnline() || !activeLaunches.containsKey(playerId)) {
+                glideTaskIds.remove(playerId);
+                st.cancel();
+                return;
+            }
 
-                        Integer taskId = glideTaskIds.remove(playerId);
-                        if (taskId != null) {
-                            Bukkit.getScheduler().cancelTask(taskId);
-                        }
-                        return;
+            LaunchData launchData = activeLaunches.get(playerId);
+            int currentY = player.getLocation().getBlockY();
+            int heightGained = currentY - launchData.launchY();
+            if (player.isOnGround() && !player.isGliding()) {
+                handleGlideEnd(player);
+                glideTaskIds.remove(playerId);
+                st.cancel();
+                return;
+            }
+            if (ticksRunning[0] >= maxTicks && !player.isGliding()) {
+                handleGlideEnd(player);
+                glideTaskIds.remove(playerId);
+                st.cancel();
+                return;
+            }
+            if (config.isAutoGlideEnabled() && !player.isGliding()) {
+                double yVelocity = player.getVelocity().getY();
+                if (yVelocity < -0.1 && heightGained > 5) {
+                    player.setGliding(true);
+
+                    if (config.isAutoGlideEquipSoundEnabled()) {
+                        player.playSound(player.getLocation(), Sound.ITEM_ARMOR_EQUIP_ELYTRA, 1.0f, 1.0f);
                     }
-                }
-                if (heightGained < -3) {
-                    if (player.isOnGround()) {
-                        handleGlideEnd(player);
-                        Integer taskId = glideTaskIds.remove(playerId);
-                        if (taskId != null) {
-                            Bukkit.getScheduler().cancelTask(taskId);
-                        }
-                        return;
-                    }
-                }
-                if (player.isInWater() || player.isInLava()) {
-                    handleGlideEnd(player);
-                    Integer taskId = glideTaskIds.remove(playerId);
-                    if (taskId != null) {
-                        Bukkit.getScheduler().cancelTask(taskId);
-                    }
+
+                    glideTaskIds.remove(playerId);
+                    st.cancel();
+                    return;
                 }
             }
+            if (heightGained < -3) {
+                if (player.isOnGround()) {
+                    handleGlideEnd(player);
+                    glideTaskIds.remove(playerId);
+                    st.cancel();
+                    return;
+                }
+            }
+            if (player.isInWater() || player.isInLava()) {
+                handleGlideEnd(player);
+                glideTaskIds.remove(playerId);
+                st.cancel();
+            }
+        }, () -> {
+            // Player retired — drop the tracking entry.
+            glideTaskIds.remove(playerId);
         }, 5L, 2L); // Start after 5 ticks, check every 2 ticks
-        
-        glideTaskIds.put(playerId, task.getTaskId());
+
+        glideTaskIds.put(playerId, task);
     }
     
     /**

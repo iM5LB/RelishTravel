@@ -7,6 +7,7 @@ import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.entity.Player;
 import relish.relishTravel.RelishTravel;
 import relish.relishTravel.model.ChargeState;
@@ -25,7 +26,7 @@ public class ChargeManager {
     /** Per-player callback invoked (once) when charge reaches 100%. Null = no auto-fire. */
     private final Map<UUID, Consumer<Player>> onCompleteCallbacks;
 
-    private int taskId = -1;
+    private ScheduledTask task;
 
     // Cached config values to avoid repeated lookups every tick
     private boolean actionBarEnabled;
@@ -86,9 +87,9 @@ public class ChargeManager {
         }
 
         // Restart the update task so changes to action-bar-update-ticks apply on reload.
-        if (taskId != -1) {
-            Bukkit.getScheduler().cancelTask(taskId);
-            taskId = -1;
+        if (task != null) {
+            task.cancel();
+            task = null;
             startChargeUpdateTask();
         }
     }
@@ -143,7 +144,10 @@ public class ChargeManager {
 
     private void startChargeUpdateTask() {
         int updateTicks = plugin.getConfigManager().getActionBarUpdateTicks();
-        taskId = Bukkit.getScheduler().scheduleSyncRepeatingTask(plugin, () -> {
+        // Global region thread only iterates the map; each player's HUD,
+        // sounds, particles and completion callback run on that player's
+        // entity scheduler (Folia).
+        task = Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, t -> {
             if (chargingPlayers.isEmpty()) {
                 return;
             }
@@ -155,51 +159,55 @@ public class ChargeManager {
                     bossBars.remove(playerId);
                     continue;
                 }
-
-                // If HUD is OFF, ensure any previously sent charge HUD is cleared and skip HUD updates.
-                if (hudOff) {
-                    BossBar bar = bossBars.remove(playerId);
-                    if (bar != null) {
-                        player.hideBossBar(bar);
-                    }
-                    clearActionBar(player);
-                }
-
-                ChargeState state = chargingPlayers.get(playerId);
-                if (state == null) {
-                    continue;
-                }
-
-                if (!hudOff && actionBarEnabled) {
-                    updateActionBar(player, state);
-                }
-
-                if (!hudOff && bossBarEnabled) {
-                    updateBossBar(player, state);
-                } else if (!hudOff) {
-                    BossBar bar = bossBars.remove(playerId);
-                    if (bar != null) {
-                        player.hideBossBar(bar);
-                    }
-                }
-
-                if (soundsEnabled) {
-                    playSoundEffects(player, state);
-                }
-
-                if (particlesEnabled) {
-                    spawnParticles(player, state);
-                }
-
-                // Auto-fire: if a completion callback is registered and charge is full, invoke it.
-                if (state.isComplete() && onCompleteCallbacks.containsKey(playerId)) {
-                    Consumer<Player> callback = onCompleteCallbacks.remove(playerId);
-                    if (callback != null) {
-                        callback.accept(player);
-                    }
-                }
+                player.getScheduler().run(plugin, pt -> tickChargingPlayer(player), () -> {});
             }
-        }, 0L, updateTicks);
+        }, 1L, updateTicks);
+    }
+
+    private void tickChargingPlayer(Player player) {
+        UUID playerId = player.getUniqueId();
+        // If HUD is OFF, ensure any previously sent charge HUD is cleared and skip HUD updates.
+        if (hudOff) {
+            BossBar bar = bossBars.remove(playerId);
+            if (bar != null) {
+                player.hideBossBar(bar);
+            }
+            clearActionBar(player);
+        }
+
+        ChargeState state = chargingPlayers.get(playerId);
+        if (state == null) {
+            return;
+        }
+
+        if (!hudOff && actionBarEnabled) {
+            updateActionBar(player, state);
+        }
+
+        if (!hudOff && bossBarEnabled) {
+            updateBossBar(player, state);
+        } else if (!hudOff) {
+            BossBar bar = bossBars.remove(playerId);
+            if (bar != null) {
+                player.hideBossBar(bar);
+            }
+        }
+
+        if (soundsEnabled) {
+            playSoundEffects(player, state);
+        }
+
+        if (particlesEnabled) {
+            spawnParticles(player, state);
+        }
+
+        // Auto-fire: if a completion callback is registered and charge is full, invoke it.
+        if (state.isComplete() && onCompleteCallbacks.containsKey(playerId)) {
+            Consumer<Player> callback = onCompleteCallbacks.remove(playerId);
+            if (callback != null) {
+                callback.accept(player);
+            }
+        }
     }
 
     private void updateActionBar(Player player, ChargeState state) {
@@ -318,8 +326,8 @@ public class ChargeManager {
         lastSoundTime.clear();
         bossBars.clear();
         onCompleteCallbacks.clear();
-        if (taskId != -1) {
-            Bukkit.getScheduler().cancelTask(taskId);
+        if (task != null) {
+            task.cancel();
         }
     }
 }

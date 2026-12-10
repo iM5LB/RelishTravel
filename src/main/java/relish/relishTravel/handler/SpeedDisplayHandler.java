@@ -7,6 +7,7 @@ import net.kyori.adventure.text.format.TextColor;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 import relish.relishTravel.RelishTravel;
@@ -41,7 +42,7 @@ public class SpeedDisplayHandler {
     private double bossBarMaxSpeed;
     private int sweepCounter;
 
-    private int taskId = -1;
+    private ScheduledTask task;
 
     public SpeedDisplayHandler(RelishTravel plugin,
                                MessageManager messages,
@@ -98,20 +99,23 @@ public class SpeedDisplayHandler {
         if (mode == HudMode.OFF) {
             for (Player p : Bukkit.getOnlinePlayers()) {
                 if (p != null && p.isOnline()) {
-                    BossBar bar = bossBars.remove(p.getUniqueId());
-                    if (bar != null) {
-                        p.hideBossBar(bar);
-                    }
-                    clearActionBar(p);
+                    // hideBossBar/actionbar are player-bound — hop (Folia).
+                    p.getScheduler().run(plugin, pt -> {
+                        BossBar bar = bossBars.remove(p.getUniqueId());
+                        if (bar != null) {
+                            p.hideBossBar(bar);
+                        }
+                        clearActionBar(p);
+                    }, () -> {});
                 }
             }
             displaying.clear();
         }
 
         // Restart the task so changes to action-bar-update-ticks apply on reload.
-        if (taskId != -1) {
-            Bukkit.getScheduler().cancelTask(taskId);
-            taskId = -1;
+        if (task != null) {
+            task.cancel();
+            task = null;
         }
         startTask();
     }
@@ -134,7 +138,10 @@ public class SpeedDisplayHandler {
             updateTicks = 4;
         }
         final int periodTicks = updateTicks;
-        taskId = Bukkit.getScheduler().scheduleSyncRepeatingTask(plugin, () -> {
+        // Global region thread iterates tracking maps only; every player-state
+        // read/write (velocity, gliding, bossbar, actionbar) hops onto that
+        // player's entity scheduler (Folia).
+        task = Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, t -> {
             HudMode mode = cachedHudMode;
             if (mode == HudMode.OFF) {
                 // Hard-disable: clear any previously sent HUD for all online players.
@@ -142,12 +149,14 @@ public class SpeedDisplayHandler {
                 if (!bossBars.isEmpty() || !displaying.isEmpty()) {
                     for (Player p : Bukkit.getOnlinePlayers()) {
                         if (p != null && p.isOnline()) {
-                            BossBar bar = bossBars.remove(p.getUniqueId());
-                            if (bar != null) {
-                                p.hideBossBar(bar);
-                            }
-                            // Action bar persists client-side until replaced; force-clear it.
-                            clearActionBar(p);
+                            p.getScheduler().run(plugin, pt -> {
+                                BossBar bar = bossBars.remove(p.getUniqueId());
+                                if (bar != null) {
+                                    p.hideBossBar(bar);
+                                }
+                                // Action bar persists client-side until replaced; force-clear it.
+                                clearActionBar(p);
+                            }, () -> {});
                         }
                     }
                 }
@@ -159,33 +168,52 @@ public class SpeedDisplayHandler {
 
             // Safety net: pick up gliding players whose glide-start event was missed.
             // Runs once per second instead of every update tick — EntityToggleGlideEvent
-            // already tracks players via startDisplay().
+            // already tracks players via startDisplay(). isGliding is player state,
+            // so the check hops onto each player's entity scheduler.
             if (++sweepCounter >= 20 / Math.max(1, periodTicks)) {
                 sweepCounter = 0;
                 for (Player p : Bukkit.getOnlinePlayers()) {
-                    if (p != null && p.isOnline() && p.isGliding()) {
-                        displaying.add(p.getUniqueId());
+                    if (p != null && p.isOnline()) {
+                        p.getScheduler().run(plugin, pt -> {
+                            if (p.isOnline() && p.isGliding()) {
+                                displaying.add(p.getUniqueId());
+                            }
+                        }, () -> {});
                     }
                 }
             }
 
             for (UUID playerId : displaying) {
                 Player player = Bukkit.getPlayer(playerId);
-                if (player == null || !player.isOnline() || !player.isGliding()) {
+                if (player == null) {
                     displaying.remove(playerId);
                     lastSpeedCache.remove(playerId);
                     lastHudStateCache.remove(playerId);
-
-                    BossBar bar = bossBars.remove(playerId);
-                    if (player != null && bar != null) {
-                        player.hideBossBar(bar);
-                    }
+                    bossBars.remove(playerId);
                     continue;
                 }
+                player.getScheduler().run(plugin, pt -> {
+                    if (!player.isOnline() || !player.isGliding()) {
+                        displaying.remove(playerId);
+                        lastSpeedCache.remove(playerId);
+                        lastHudStateCache.remove(playerId);
 
-                updateHud(player);
+                        BossBar bar = bossBars.remove(playerId);
+                        if (bar != null) {
+                            player.hideBossBar(bar);
+                        }
+                        return;
+                    }
+                    updateHud(player);
+                }, () -> {
+                    // Player retired — drop tracking so the set can't leak.
+                    displaying.remove(playerId);
+                    lastSpeedCache.remove(playerId);
+                    lastHudStateCache.remove(playerId);
+                    bossBars.remove(playerId);
+                });
             }
-        }, 0L, periodTicks);
+        }, 1L, periodTicks);
     }
 
     private void updateHud(Player player) {
@@ -412,8 +440,8 @@ public class SpeedDisplayHandler {
         lastSpeedCache.clear();
         lastHudStateCache.clear();
         bossBars.clear();
-        if (taskId != -1) {
-            Bukkit.getScheduler().cancelTask(taskId);
+        if (task != null) {
+            task.cancel();
         }
     }
 }

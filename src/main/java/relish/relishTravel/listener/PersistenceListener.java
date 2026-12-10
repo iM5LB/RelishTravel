@@ -29,10 +29,12 @@ public class PersistenceListener implements Listener {
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         
-        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+        // Restore touches player state (teleport, inventory, velocity) —
+        // run on the player's entity scheduler (Folia).
+        player.getScheduler().runDelayed(plugin, t -> {
             if (player.isOnline()) {
                 persistenceHandler.restorePlayerState(player);
             }
-        }, 1L);
+        }, () -> {}, 1L);
     }
 }

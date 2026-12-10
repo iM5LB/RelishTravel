@@ -122,15 +122,13 @@ public class PersistenceHandler {
     }
     
     private void restartGlideActivationTask(Player player) {
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (!player.isOnline()) {
-                return;
+        player.getScheduler().runDelayed(plugin, t -> {
+            if (player.isOnline()) {
+                if (!player.isGliding() && launchHandler.hasActiveLaunch(player)) {
+                    launchHandler.handleGlideEnd(player);
+                }
             }
-            
-            if (!player.isGliding() && launchHandler.hasActiveLaunch(player)) {
-                launchHandler.handleGlideEnd(player);
-            }
-        }, 20L);
+        }, () -> {}, 20L);
     }
     
     public void cleanupExpiredStates() {
