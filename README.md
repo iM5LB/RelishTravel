@@ -12,8 +12,6 @@
   <a href="https://im5lb.github.io/RelishTravel/"><img src="https://raw.githubusercontent.com/iM5LB/RelishTravel/main/assets/badges/gitbook.png" alt="Documentation" height="56"></a>
   <a href="https://modrinth.com/plugin/relishtravel"><img src="https://raw.githubusercontent.com/iM5LB/RelishTravel/main/assets/badges/modrinth.png" alt="Modrinth" height="56"></a>
   <a href="https://discord.gg/jDr2KZcGXk"><img src="https://raw.githubusercontent.com/iM5LB/RelishTravel/main/assets/badges/discord-plural.png" alt="Discord" height="56"></a>
-  <a href="https://github.com/iM5LB/RelishTravel"><img src="https://raw.githubusercontent.com/iM5LB/RelishTravel/main/assets/badges/github.png" alt="GitHub" height="56"></a>
-  <a href="https://github.com/iM5LB/RelishTravel/issues"><img src="https://raw.githubusercontent.com/iM5LB/RelishTravel/main/assets/badges/issues.png" alt="Issues" height="56"></a>
   <a href="https://creators.sa/m5lb"><img src="https://raw.githubusercontent.com/iM5LB/RelishTravel/main/assets/badges/donate.png" alt="Donate" height="56"></a>
 </p>
 
@@ -208,20 +206,6 @@ Built-in languages:
 - 🇸🇦 **Arabic** (ar)
 
 Create custom languages in `lang/[code].yml`
-
----
-
-## 📞 **Support & Links**
-
-<div align="center">
-
-[![Discord](https://img.shields.io/badge/Discord-Support-7289da?style=for-the-badge&logo=discord)](https://discord.gg/jDr2KZcGXk)
-[![Documentation](https://img.shields.io/badge/Docs-Read-blue?style=for-the-badge&logo=gitbook)](https://im5lb.github.io/relishtravel)
-[![Issues](https://img.shields.io/badge/🐛%20Issues-Report-orange?style=for-the-badge)](https://github.com/iM5LB/relishtravel/issues)
-[![GitHub](https://img.shields.io/badge/GitHub-Source-black?style=for-the-badge&logo=github)](https://github.com/im5lb/RelishTravel)
-[![Donate](https://img.shields.io/badge/💖%20Donate-Love-ff69b4?style=for-the-badge)](https://creators.sa/m5lb)
-
-</div>
 
 ---
 
