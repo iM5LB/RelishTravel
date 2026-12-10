@@ -2,7 +2,7 @@
 
 ## Safe, controlled Elytra launch system with automatic gliding
 
-<img width="1493" height="861" alt="RelishTravel-Banner" src="https://github.com/iM5LB/RelishTravel/raw/main/docs/assets/RelishTravelBanner.png" />
+![RelishTravel](https://github.com/iM5LB/RelishTravel/raw/main/docs/assets/RelishTravelBanner.png)
 
 <p>
   <a href="https://relishes.studio/"><img src="https://raw.githubusercontent.com/iM5LB/RelishTravel/main/assets/badges/website.png" alt="Relish Plugins" height="56"></a>
